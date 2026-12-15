@@ -4,7 +4,7 @@ const usuarioRepo = require('./usuarioRepo');
 const vinculoRepo = require('./vinculoRepo');
 
 async function listarTodos() {
-    const pool = db.getDbAtivo();
+    const pool = db.getPostgresPool();
     const sql = `SELECT e.mat_estudante, e.cpf, e.mc as mc, e.ano_ingresso, u.nome, u.login,
                  v.idvinculo as "idVinculo", v.curso, v.status, v.data_entrada, v.data_saida, c.nome as nome_curso
                  FROM universidade.estudante e
@@ -20,7 +20,7 @@ async function inserir(dados) {
     const estudante = new Estudante(dados);
     estudante.validar();
 
-    const pool = db.getDbAtivo();
+    const pool = db.getPostgresPool();
 
     const dadosUsuario = {
         cpf: dados.cpf,
@@ -75,7 +75,7 @@ async function atualizar(dados) {
     const estudante = new Estudante(dados);
     estudante.validar();
 
-    const pool = db.getDbAtivo();
+    const pool = db.getPostgresPool();
     await pool.query(
         `UPDATE universidade.estudante SET mc = $1, ano_ingresso = $2 WHERE mat_estudante = $3`,
         [estudante.mc ?? null, estudante.anoIngresso ?? null, estudante.matricula]
@@ -120,7 +120,7 @@ async function atualizar(dados) {
 }
 
 async function deletar(mat_estudante) {
-    const pool = db.getDbAtivo();
+    const pool = db.getPostgresPool();
     const res = await pool.query('SELECT cpf FROM universidade.estudante WHERE mat_estudante = $1', [mat_estudante]);
 
     await pool.query('DELETE FROM universidade.vinculo WHERE mat_estudante = $1', [mat_estudante]);

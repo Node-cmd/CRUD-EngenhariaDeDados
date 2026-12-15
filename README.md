@@ -19,26 +19,43 @@ O trabalho foi dividido em três partes, e a organização do repositório segue
 - [Parte 3 — Integração de Dados (Esquema Estrela + ETL)](#parte-3--integração-de-dados-esquema-estrela--etl)
 - [Tecnologias utilizadas](#tecnologias-utilizadas)
 - [Pré-requisitos](#pré-requisitos)
+- [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Instalação e execução](#instalação-e-execução)
+- [Execução com Docker](#execução-com-docker)
 - [Como usar a aplicação](#como-usar-a-aplicação)
+- [Reset automático (modo vitrine)](#reset-automático-modo-vitrine)
 - [API — endpoints disponíveis](#api--endpoints-disponíveis)
 
 ## Visão geral
 
-A aplicação é um único servidor Express (`Src/server.js`) que serve tanto a API REST quanto uma interface web estática (`Src/public/`). Ao abrir a aplicação, o usuário escolhe e se conecta a **um** dos dois bancos (PostgreSQL ou MongoDB); a partir daí, a mesma tela de CRUD passa a operar sobre as tabelas/coleções de **usuário, estudante, vínculo e curso**, seja qual for o banco ativo.
+A aplicação é um servidor Express (`Src/server.js`) que serve tanto a API REST quanto a interface web estática (`Src/public/`).
 
-As credenciais de conexão informadas na tela ficam salvas no `localStorage` do navegador (não em nenhum arquivo do servidor), para facilitar reconexões futuras sem precisar redigitar host/usuário a cada vez.
+- As credenciais e endereços dos bancos são configurados exclusivamente por **variáveis de ambiente** (`.env`).
+- Os dois bancos operam de forma independente por meio de **controllers e rotas separados**: `/api/postgres/...` e `/api/mongo/...`.
+- A interface é dividida em duas páginas HTML:
+  - `index.html` (`selecao.js`): apenas seleção do banco de dados a gerenciar.
+  - `dashboard.html` (`app.js`): painel CRUD de **usuário, curso, estudante e vínculo** sobre o banco escolhido via query string (`?db=postgres` ou `?db=mongo`).
+- Na primeira conexão, se o banco estiver vazio, o esquema e os dados de exemplo são criados automaticamente. Um scheduler reseta ambos os bancos diariamente às **00:05**.
 
 ## Estrutura do repositório
 
 ```
-CRUD-EngenhariaDeDados-main/
+CRUD-EngenhariaDeDados/
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
+├── .env.example
 ├── Src/
-│   ├── server.js                  # Servidor Express único: rotas da API + troca de banco ativo
+│   ├── server.js                  # Servidor Express: middlewares, healthcheck, reset admin e montagem das rotas
 │   │
 │   ├── config/
-│   │   ├── database.js            # Conexão/troca entre PostgreSQL e MongoDB
-│   │   └── enums.js               # Enums canônicos (grau, turno, nível, status) usados nos dropdowns do front
+│   │   ├── database.js            # Conexões independentes (PostgreSQL e MongoDB) via env vars + controle de concorrência
+│   │   ├── enums.js               # Enums canônicos (grau, turno, nível, status) usados nos dropdowns do front
+│   │   └── scheduler.js           # Agendador diário (00:05) para resetar os dois bancos
+│   │
+│   ├── controllers/
+│   │   ├── postgresController.js  # Rotas e lógica HTTP de /api/postgres/*
+│   │   └── mongoController.js     # Rotas, lógica HTTP e normalização de /api/mongo/*
 │   │
 │   ├── models/
 │   │   ├── rds/                   # ── Parte 1 ── Models do esquema relacional (PostgreSQL)
@@ -64,119 +81,173 @@ CRUD-EngenhariaDeDados-main/
 │   │       ├── vinculoRepo.js
 │   │       └── cursoRepo.js
 │   │
-│   ├── database/
+│   ├── Database/
 │   │   ├── universidade-dump-engdados.sql       # ── Parte 1 ── Dump do esquema relacional (fonte da verdade)
-│   │   ├── mapeamento-mongodb-completo.js       # ── Parte 2 ── Documentação: mapeamento das 16 tabelas do dump
-│   │   │                                        #               para o MongoDB (só as 4 do CRUD são realmente usadas
-│   │   │                                        #               pela aplicação — o restante é material de estudo)
+│   │   ├── initPostgres.js                      # ── Parte 1 ── Inicialização e reset do schema PostgreSQL
+│   │   ├── initMongo.js                         # ── Parte 2 ── Seed inicial e reset das coleções MongoDB
+│   │   ├── mapeamento-mongodb-completo.js       # ── Parte 2 ── Documentação do mapeamento das 16 tabelas para MongoDB
 │   │   ├── instanciar-colecoes.js               # ── Parte 2 ── Utilitário avulso para criar as 16 coleções/índices
-│   │   │                                        #               no MongoDB a partir do mapeamento acima
 │   │   └── esquema_estrela_universidade.sql     # ── Parte 3 ── DDL do esquema estrela (dimensões + fato)
 │   │
 │   ├── Pipelines/
 │   │   └── Projeto-Universidade/                # ── Parte 3 ── Pipelines de ETL (Apache Hop)
-│   │       ├── DW-universidade.hwf              #   Workflow que orquestra todos os pipelines abaixo
-│   │       ├── Periodos.hpl                      #   Popula dim_tempo
-│   │       ├── Departamentos.hpl                 #   Popula dim_departamento
-│   │       ├── Campus.hpl                        #   Popula dim_campus
-│   │       ├── Disciplinas.hpl                   #   Popula dim_disciplina
-│   │       ├── Docentes.hpl                      #   Popula dim_professor
-│   │       ├── Turmas.hpl                        #   Popula fato_turma (usa as dimensões acima)
-│   │       └── *.csv                             #   Fontes abertas do dados.ufs.br (Unidades Acadêmicas,
-│   │                                              #   Componentes Curriculares, Docentes, Turmas)
+│   │       ├── DW-universidade.hwf
+│   │       ├── Periodos.hpl
+│   │       ├── Departamentos.hpl
+│   │       ├── Campus.hpl
+│   │       ├── Disciplinas.hpl
+│   │       ├── Docentes.hpl
+│   │       ├── Turmas.hpl
+│   │       └── *.csv
 │   │
 │   └── public/                    # Front-end estático (usado pelas Partes 1 e 2)
-│       ├── index.html
-│       ├── app.js                 # Lógica da SPA: conexão, CRUD, dropdowns de FK, enums
+│       ├── index.html             # Tela de seleção de banco
+│       ├── selecao.js             # Conecta via /api/<banco>/conectar e redireciona para o dashboard
+│       ├── dashboard.html         # Tela principal do CRUD
+│       ├── app.js                 # Lógica do CRUD, dropdowns de FK, enums e escape de HTML (XSS)
 │       └── style.css
 │
 ├── package.json
 └── package-lock.json
 ```
 
-> **Por que "models" e "repositories" têm subpastas `rds/` e `mongo/`?**
-> Cada banco tem sua própria representação da mesma entidade (ex.: `estudante` é uma tabela relacional em `models/rds/` e um schema Mongoose em `models/mongo/`) e sua própria forma de acessar os dados (`pg` vs `mongoose`). Separar em subpastas deixa explícito, só pela estrutura de pastas, o que pertence à Parte 1 e o que pertence à Parte 2 — `server.js` importa dos dois lados e decide qual repository chamar de acordo com o banco atualmente conectado.
-
 ## Parte 1 — CRUD Relacional (PostgreSQL / AWS RDS)
 
-- **Banco**: PostgreSQL hospedado na AWS RDS.
-- **Esquema**: `universidade` (tabelas `usuario`, `estudante`, `vinculo`, `curso`, entre outras do domínio completo) — dump em [`Src/database/universidade-dump-engdados.sql`](Src/database/universidade-dump-engdados.sql).
-- **Código**: `Src/models/rds/` (validação dos dados) + `Src/repositories/rds/` (SQL puro via `pg`).
-- O CRUD cobre `usuario`, `estudante`, `vinculo` e `curso`, incluindo a criação do vínculo inicial (curso + status) junto com o cadastro de um novo estudante.
+- **Banco**: PostgreSQL hospedado na AWS RDS (ou instância compatível).
+- **Esquema**: `universidade` — dump em [`Src/Database/universidade-dump-engdados.sql`](Src/Database/universidade-dump-engdados.sql).
+- **Inicialização automática**: [`Src/Database/initPostgres.js`](Src/Database/initPostgres.js) verifica se o schema já existe na primeira conexão; se não existir, executa o dump completo em transação.
+- **Código**: `Src/models/rds/` + `Src/repositories/rds/` + `Src/controllers/postgresController.js`.
 
 ## Parte 2 — CRUD NoSQL (MongoDB)
 
-- **Banco**: MongoDB hospedado na AWS.
-- **Mapeamento lógico**: como o professor pede que **todas as tabelas** do esquema relacional sejam representadas no NoSQL (não só as 4 do CRUD), esse mapeamento completo das 16 tabelas do dump fica documentado, isolado do código que realmente roda, em [`Src/database/mapeamento-mongodb-completo.js`](Src/database/mapeamento-mongodb-completo.js). Esse arquivo **não é importado por `server.js`** — é material de consulta/avaliação.
-- Para efetivamente criar essas 16 coleções (com os índices únicos correspondentes às chaves do esquema relacional) no banco, existe o utilitário avulso [`Src/database/instanciar-colecoes.js`](Src/database/instanciar-colecoes.js), executado manualmente:
+- **Banco**: MongoDB.
+- **Mapeamento lógico**: [`Src/Database/mapeamento-mongodb-completo.js`](Src/Database/mapeamento-mongodb-completo.js) documenta todas as 16 tabelas do esquema relacional.
+- **Utilitário avulso**: para criar as 16 coleções com índices manualmente:
   ```bash
-  node Src/database/instanciar-colecoes.js <usuario> <senha> <host>
+  node Src/Database/instanciar-colecoes.js <usuario> <senha> <host>
   ```
-- **CRUD ativo**: apenas as 4 entidades usadas pela aplicação (`usuario`, `estudante`, `vinculo`, `curso`) têm schema Mongoose "de verdade" em `Src/models/mongo/` e repository em `Src/repositories/mongo/`, com os mesmos domínios/enums e as mesmas restrições de integridade referencial do relacional original.
+- **Inicialização automática**: [`Src/Database/initMongo.js`](Src/Database/initMongo.js) popula as 4 coleções do CRUD caso estejam vazias.
+- **Código**: `Src/models/mongo/` + `Src/repositories/mongo/` + `Src/controllers/mongoController.js`.
 
 ## Parte 3 — Integração de Dados (Esquema Estrela + ETL)
 
-- **Modelagem**: esquema estrela de turmas de graduação — dimensões `dim_tempo` (semestre), `dim_departamento`, `dim_campus`, `dim_disciplina` e `dim_professor`, e a tabela fato `fato_turma` (matriculados, média de notas, aprovados, reprovados). DDL completo em [`Src/database/esquema_estrela_universidade.sql`](Src/database/esquema_estrela_universidade.sql), a ser executado no schema `dw_universidade` do mesmo servidor RDS.
-- **ETL**: pipelines do **Apache Hop** em [`Src/Pipelines/Projeto-Universidade/`](Src/Pipelines/Projeto-Universidade/), um por dimensão (`Periodos.hpl`, `Departamentos.hpl`, `Campus.hpl`, `Disciplinas.hpl`, `Docentes.hpl`) mais o pipeline da fato (`Turmas.hpl`), todos orquestrados pelo workflow `DW-universidade.hwf`.
-- **Fontes**: o banco relacional da Parte 1 (via JDBC) e os CSVs públicos do grupo *Ensino* do [dados.ufs.br](https://dados.ufs.br/group/ensino) — Unidades Acadêmicas, Componentes Curriculares, Docentes e Turmas (2019–2025), incluídos na mesma pasta dos pipelines.
+- **Modelagem**: esquema estrela de turmas de graduação (`dim_tempo`, `dim_departamento`, `dim_campus`, `dim_disciplina`, `dim_professor` e `fato_turma`). DDL em [`Src/Database/esquema_estrela_universidade.sql`](Src/Database/esquema_estrela_universidade.sql).
+- **ETL**: pipelines do **Apache Hop** em [`Src/Pipelines/Projeto-Universidade/`](Src/Pipelines/Projeto-Universidade/), orquestrados por `DW-universidade.hwf`.
+- **Fontes**: banco relacional da Parte 1 (JDBC) e CSVs públicos do [dados.ufs.br](https://dados.ufs.br/group/ensino).
 
 ## Tecnologias utilizadas
 
-| Camada             | Tecnologia                          |
-|--------------------|--------------------------------------|
-| Back-end           | Node.js + Express                   |
-| Banco relacional   | PostgreSQL (AWS RDS) via `pg`       |
-| Banco NoSQL        | MongoDB (AWS) via `mongoose`/`mongodb` |
-| Front-end          | HTML + CSS + JavaScript puro (SPA)  |
-| ETL                | Apache Hop                          |
+| Camada             | Tecnologia                                |
+|--------------------|-------------------------------------------|
+| Back-end           | Node.js 24 + Express                      |
+| Banco relacional   | PostgreSQL (AWS RDS) via `pg`             |
+| Banco NoSQL        | MongoDB via `mongoose` / `mongodb`        |
+| Front-end          | HTML + CSS + JavaScript puro              |
+| Containerização    | Docker / Docker Compose                   |
+| ETL                | Apache Hop                                |
 
 ## Pré-requisitos
 
-- [Node.js](https://nodejs.org/) 18 ou superior e npm
-- Acesso de rede a uma instância PostgreSQL (AWS RDS) e/ou a uma instância MongoDB já provisionadas
-- Para a Parte 3: [Apache Hop](https://hop.apache.org/) instalado, com o schema `dw_universidade` já criado no mesmo RDS
+- [Node.js](https://nodejs.org/) 20.12+ (recomendado **24**) e npm — ou Docker
+- Instância PostgreSQL e/ou MongoDB acessíveis pela rede
+
+## Variáveis de ambiente
+
+Copie `.env.example` para `.env` e preencha os valores:
+
+| Variável | Obrigatória | Padrão | Descrição |
+|----------|-------------|--------|-----------|
+| `PORT` | Não | `3000` | Porta HTTP do servidor |
+| `TZ` | Não | `America/Sao_Paulo` | Fuso horário usado pelo scheduler de reset |
+| `ENABLE_RESET_SCHEDULER` | Não | `true` | Ativa/desativa o reset automático diário às `00:05` |
+| `RATE_LIMIT_MAX` | Não | `120` | Limite de requisições por minuto por IP em `/api/*` |
+| `RESET_TOKEN` | Não | — | Token para habilitar `POST /api/admin/reset` |
+| `PG_HOST` | Sim (PG) | — | Host do PostgreSQL |
+| `PG_PORT` | Não | `5432` | Porta do PostgreSQL |
+| `PG_DATABASE` | Sim (PG) | `BancoUFS` | Nome do banco PostgreSQL |
+| `PG_USER` | Sim (PG) | — | Usuário do PostgreSQL |
+| `PG_PASSWORD` | Sim (PG) | — | Senha do PostgreSQL |
+| `PG_SSL` | Não | `true` | Habilita SSL (`false` para desabilitar) |
+| `PG_SSL_REJECT_UNAUTHORIZED` | Não | `false` | Validação estrita de certificado SSL |
+| `MONGO_HOST` | Sim (Mongo) | — | Host e porta do MongoDB (ex.: `host:27017`) |
+| `MONGO_DATABASE` | Sim (Mongo) | `universidade` | Nome do banco MongoDB |
+| `MONGO_USER` | Sim (Mongo) | — | Usuário do MongoDB |
+| `MONGO_PASSWORD` | Sim (Mongo) | — | Senha do MongoDB |
+| `MONGO_AUTH_SOURCE` | Não | `admin` | Banco de autenticação (`authSource`) |
+
+> O arquivo `.env` é carregado automaticamente via `process.loadEnvFile` (nativo do Node.js) e está ignorado no `.gitignore`. Em produção, as variáveis podem ser injetadas diretamente pelo provedor de hospedagem.
 
 ## Instalação e execução
 
 ```bash
 git clone <url-deste-repositório>
-cd CRUD-EngenhariaDeDados-main
+cd CRUD-EngenhariaDeDados
+cp .env.example .env   # preencha as variáveis
 npm install
 npm start
 ```
 
-O servidor sobe em `http://localhost:3000` (ou na porta definida em `process.env.PORT`).
+O servidor sobe em `http://localhost:3000` (ou na porta definida em `PORT`).
+
+## Execução com Docker
+
+Com o arquivo `.env` preenchido:
+
+```bash
+docker compose up -d --build
+```
+
+Ou diretamente com Docker:
+
+```bash
+docker build -t crud-engenharia-dados .
+docker run -d --name crud-engenharia-dados --env-file .env -p 3000:3000 crud-engenharia-dados
+```
+
+O container roda como usuário não-root (`node`), usa fuso horário `America/Sao_Paulo` e inclui `HEALTHCHECK` automático em `GET /health`.
 
 ## Como usar a aplicação
 
 1. Abra `http://localhost:3000` no navegador.
-2. Escolha o banco (PostgreSQL ou MongoDB) e informe host/usuário/senha na tela de conexão — esses dados ficam salvos no `localStorage` do navegador para os próximos acessos.
-3. Depois de conectado, navegue entre as abas **Usuário**, **Estudante**, **Vínculo** e **Curso** para listar, cadastrar, editar e remover registros — o CRUD funciona da mesma forma independentemente do banco escolhido.
-4. Use **"Trocar banco de dados"** para desconectar e escolher o outro banco sem reiniciar o servidor.
+2. Selecione o banco (**PostgreSQL** ou **MongoDB**) na tela inicial.
+3. No painel, gerencie **Usuários**, **Cursos**, **Estudantes** e **Vínculos** (listar, filtrar, criar, editar e remover).
+4. Use **Trocar BD** no cabeçalho para retornar à tela inicial e escolher o outro banco.
+
+## Reset automático (modo vitrine)
+
+- Todos os dias às **00:05** (no fuso `TZ`), [`Src/config/scheduler.js`](Src/config/scheduler.js) recria o schema PostgreSQL e repopula as coleções MongoDB com os dados de exemplo.
+- Para hospedagens que hibernam por inatividade, configure `RESET_TOKEN` no ambiente e acione externamente via cron:
+  ```bash
+  curl -X POST https://seu-dominio/api/admin/reset -H "x-reset-token: $RESET_TOKEN"
+  ```
 
 ## API — endpoints disponíveis
 
-| Método | Rota                     | Descrição                                  |
-|--------|--------------------------|---------------------------------------------|
-| POST   | `/api/conectar/postgres` | Conecta ao PostgreSQL (AWS RDS)             |
-| POST   | `/api/conectar/mongo`    | Conecta ao MongoDB                          |
-| GET    | `/api/status`            | Retorna o banco atualmente ativo            |
-| GET    | `/api/enums`             | Retorna os enums (grau, turno, nível, status) para os dropdowns |
-| GET    | `/api/usuario`           | Lista usuários                              |
-| POST   | `/api/usuario`           | Cria usuário                                |
-| PUT    | `/api/usuario/:cpf`      | Atualiza usuário                            |
-| DELETE | `/api/usuario/:cpf`      | Remove usuário                              |
-| GET    | `/api/curso`             | Lista cursos                                |
-| POST   | `/api/curso`             | Cria curso                                  |
-| PUT    | `/api/curso/:id`         | Atualiza curso                              |
-| DELETE | `/api/curso/:id`         | Remove curso                                |
-| GET    | `/api/estudante`         | Lista estudantes (com curso/status do vínculo mais recente) |
-| POST   | `/api/estudante`         | Cria estudante + vínculo inicial            |
-| PUT    | `/api/estudante/:mat`    | Atualiza estudante e seu vínculo mais recente |
-| DELETE | `/api/estudante/:mat`    | Remove estudante, seus vínculos e seu usuário |
-| GET    | `/api/vinculo`           | Lista vínculos                              |
-| POST   | `/api/vinculo`           | Cria vínculo                                |
-| PUT    | `/api/vinculo/:id`       | Atualiza vínculo                            |
-| DELETE | `/api/vinculo/:id`       | Remove vínculo                              |
+### Gerais
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/health` | Healthcheck (`200 OK`) |
+| GET | `/api/enums` | Retorna os enums (grau, turno, nível, status) para os dropdowns |
+| POST | `/api/admin/reset` | Executa o reset dos dois bancos (exige `RESET_TOKEN`) |
 
-Todas as rotas de CRUD (exceto as duas de conexão e `/api/status`/`/api/enums`) exigem que um banco já esteja ativo (retornam `503` caso contrário).
+### Por banco (`<db>` = `postgres` ou `mongo`)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| POST | `/api/<db>/conectar` | Estabelece/valida conexão e inicializa o schema/seed se vazio |
+| GET | `/api/<db>/status` | Retorna o status da conexão do banco |
+| GET | `/api/<db>/usuario` | Lista usuários |
+| POST | `/api/<db>/usuario` | Cria usuário |
+| PUT | `/api/<db>/usuario/:cpf` | Atualiza usuário |
+| DELETE | `/api/<db>/usuario/:cpf` | Remove usuário |
+| GET | `/api/<db>/curso` | Lista cursos |
+| POST | `/api/<db>/curso` | Cria curso |
+| PUT | `/api/<db>/curso/:id` | Atualiza curso |
+| DELETE | `/api/<db>/curso/:id` | Remove curso |
+| GET | `/api/<db>/estudante` | Lista estudantes (com curso/status do vínculo mais recente) |
+| POST | `/api/<db>/estudante` | Cria estudante + vínculo inicial |
+| PUT | `/api/<db>/estudante/:mat` | Atualiza estudante e seu vínculo mais recente |
+| DELETE | `/api/<db>/estudante/:mat` | Remove estudante, seus vínculos e seu usuário |
+| GET | `/api/<db>/vinculo` | Lista vínculos |
+| POST | `/api/<db>/vinculo` | Cria vínculo |
+| PUT | `/api/<db>/vinculo/:id` | Atualiza vínculo |
+| DELETE | `/api/<db>/vinculo/:id` | Remove vínculo |

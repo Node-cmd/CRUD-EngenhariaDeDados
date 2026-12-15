@@ -4,7 +4,6 @@ let entidadeAtiva = 'usuario';
 let idSelecionado = null;
 let modoFormulario = 'ADD';
 let bancoAtivo = null; // 'postgres' | 'mongo'
-let configAtual = {}; // Configurações de host
 let enumsDisponíveis = {}; // Enums carregados do servidor
 
 // Caches das listas usadas para popular os dropdowns de chave estrangeira
@@ -61,98 +60,6 @@ function getValorCampoInput(id) {
     return el ? el.value : '';
 }
 
-// ─── Gerenciamento de Configurações (localStorage) ───────────────────────────
-
-// Valores padrão de configuração
-const CONFIG_DEFAULTS = {
-    mongoHost: '192.168.1.1:27017',
-    postgresHost: 'postgres-ufs-ed.crhmjqwbzcke.us-east-1.rds.amazonaws.com'
-};
-
-const STORAGE_KEY = 'crud-config';
-
-/**
- * Carrega as configurações do localStorage
- */
-function carregarConfigurações() {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        
-        if (stored) {
-            configAtual = JSON.parse(stored);
-        } else {
-            configAtual = { ...CONFIG_DEFAULTS };
-        }
-        
-        // Preenche os campos com valores salvos
-        document.getElementById('pg-host').value = configAtual.postgresHost || CONFIG_DEFAULTS.postgresHost;
-        document.getElementById('mg-host').value = configAtual.mongoHost || CONFIG_DEFAULTS.mongoHost;
-        
-        console.log('✓ Configurações carregadas do localStorage');
-    } catch (err) {
-        console.warn('Erro ao carregar configurações:', err);
-        configAtual = { ...CONFIG_DEFAULTS };
-        document.getElementById('pg-host').value = CONFIG_DEFAULTS.postgresHost;
-        document.getElementById('mg-host').value = CONFIG_DEFAULTS.mongoHost;
-    }
-}
-
-/**
- * Salva as configurações no localStorage
- */
-function salvarConfigurações() {
-    const postgresHost = document.getElementById('pg-host').value.trim();
-    const mongoHost = document.getElementById('mg-host').value.trim();
-
-    if (!postgresHost || !mongoHost) {
-        alert('⚠️ Preencha ambos os endereços de host para salvar as configurações.');
-        return false;
-    }
-
-    try {
-        const config = {
-            postgresHost,
-            mongoHost
-        };
-        
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-        configAtual = config;
-        
-        alert('✓ Configurações salvas localmente!');
-        console.log('✓ Configurações salvas no localStorage');
-        return true;
-    } catch (err) {
-        alert('❌ Erro ao salvar: ' + err.message);
-        return false;
-    }
-}
-
-/**
- * Toggle para mostrar/ocultar campo de editar host PostgreSQL
- */
-function toggleConfigPG() {
-    const chk = document.getElementById('chk-editar-config-pg');
-    const input = document.getElementById('pg-host');
-    input.style.display = chk.checked ? 'block' : 'none';
-    
-    if (chk.checked) {
-        input.focus();
-    }
-}
-
-/**
- * Toggle para mostrar/ocultar campo de editar host MongoDB
- */
-function toggleConfigMG() {
-    const chk = document.getElementById('chk-editar-config-mg');
-    const input = document.getElementById('mg-host');
-    input.style.display = chk.checked ? 'block' : 'none';
-
-    if (chk.checked) {
-        input.focus();
-    }
-}
-
 // ─── Gerenciamento de Enums ──────────────────────────────────────────────────
 
 /**
@@ -171,148 +78,39 @@ async function carregarEnums() {
     }
 }
 
+// ─── Banco Ativo (via URL) ────────────────────────────────────────────────────
 
-// ─── Seleção de Banco ─────────────────────────────────────────────────────────
-function escolherBanco(tipo) {
-    document.getElementById('tela-selecao').style.display = 'none';
-    if (tipo === 'postgres') {
-        document.getElementById('tela-login-postgres').style.display = 'flex';
-        carregarConfigurações(); // Carrega as configurações salvas
-    } else {
-        document.getElementById('tela-login-mongo').style.display = 'flex';
-        carregarConfigurações(); // Carrega as configurações salvas
-    }
+function obterBancoDaUrl() {
+    const db = new URLSearchParams(window.location.search).get('db');
+    return db === 'postgres' || db === 'mongo' ? db : null;
 }
 
-function voltarSelecao() {
-    document.getElementById('tela-login-postgres').style.display = 'none';
-    document.getElementById('tela-login-mongo').style.display = 'none';
-    document.getElementById('chk-editar-config-pg').checked = false;
-    document.getElementById('chk-editar-config-mg').checked = false;
-    toggleConfigPG();
-    toggleConfigMG();
-    document.getElementById('tela-selecao').style.display = 'flex';
-}
-
-/**
- * Retorna à tela de seleção de banco após estar no dashboard
- * Limpa o estado da aplicação
- */
 function trocarBancoDados() {
-    // Limpa estado global
-    cacheDados = [];
-    entidadeAtiva = 'usuario';
-    idSelecionado = null;
-    modoFormulario = 'ADD';
-    bancoAtivo = null;
-    
-    // Oculta dashboard e modal
-    document.getElementById('tela-dashboard').style.display = 'none';
-    document.getElementById('modal-formulario').style.display = 'none';
-    
-    // Limpa campos de login
-    document.getElementById('pg-user').value = '';
-    document.getElementById('pg-pass').value = '';
-    document.getElementById('mg-user').value = '';
-    document.getElementById('mg-pass').value = '';
-    document.getElementById('mg-host').value = '';
-    document.getElementById('pg-host').value = '';
-    
-    // Limpa checkboxes de configuração
-    document.getElementById('chk-editar-config-pg').checked = false;
-    document.getElementById('chk-editar-config-mg').checked = false;
-    toggleConfigPG();
-    toggleConfigMG();
-    
-    // Volta à seleção
-    document.getElementById('tela-selecao').style.display = 'flex';
+    window.location.href = 'index.html';
 }
 
-// ─── Conexão PostgreSQL ───────────────────────────────────────────────────────
-document.getElementById('btn-conectar-postgres').addEventListener('click', async () => {
-    const usuario = document.getElementById('pg-user').value.trim();
-    const senha   = document.getElementById('pg-pass').value;
-    const host    = document.getElementById('pg-host').value.trim();
-    const editando = document.getElementById('chk-editar-config-pg').checked;
-
-    if (!usuario || !senha) return alert('Preencha usuário e senha.');
-    
-    // Se está editando, salva a nova configuração no localStorage
-    if (editando && host) {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                postgresHost: host,
-                mongoHost: configAtual.mongoHost || CONFIG_DEFAULTS.mongoHost
-            }));
-            console.log('✓ Configuração PostgreSQL salva');
-        } catch (err) {
-            return alert('Erro ao salvar configuração: ' + err.message);
-        }
+function inicializarDashboard() {
+    bancoAtivo = obterBancoDaUrl();
+    if (!bancoAtivo) {
+        trocarBancoDados();
+        return;
     }
 
-    const res = await fetch('/api/conectar/postgres', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario, senha, host: host || configAtual.postgresHost })
-    });
-
-    if (res.ok) {
-        bancoAtivo = 'postgres';
-        document.getElementById('tela-login-postgres').style.display = 'none';
-        document.getElementById('tela-dashboard').style.display = 'grid';
-        document.getElementById('status-banco').innerHTML =
-            `<span class="badge-postgres">🐘 PostgreSQL RDS</span> &nbsp; Usuário: ${usuario}`;
-        carregarDados();
+    const statusEl = document.getElementById('status-banco');
+    if (bancoAtivo === 'postgres') {
+        statusEl.innerHTML = '<span class="badge-postgres">🐘 PostgreSQL RDS</span>';
     } else {
-        const err = await res.json();
-        alert(err.mensagem || 'Falha ao conectar.');
-    }
-});
-
-// ─── Conexão MongoDB ──────────────────────────────────────────────────────────
-document.getElementById('btn-conectar-mongo').addEventListener('click', async () => {
-    const usuario = document.getElementById('mg-user').value.trim();
-    const senha   = document.getElementById('mg-pass').value;
-    const host    = document.getElementById('mg-host').value.trim();
-    const editando = document.getElementById('chk-editar-config-mg').checked;
-
-    if (!usuario || !senha || !host) return alert('Preencha usuário, senha e endereço IPv4.');
-
-    // Se está editando, salva a nova configuração no localStorage
-    if (editando) {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                postgresHost: configAtual.postgresHost || CONFIG_DEFAULTS.postgresHost,
-                mongoHost: host
-            }));
-            console.log('✓ Configuração MongoDB salva');
-        } catch (err) {
-            return alert('Erro ao salvar configuração: ' + err.message);
-        }
+        statusEl.innerHTML = '<span class="badge-mongo">🍃 MongoDB</span>';
     }
 
-    const res = await fetch('/api/conectar/mongo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario, senha, host })
-    });
-
-    if (res.ok) {
-        bancoAtivo = 'mongo';
-        document.getElementById('tela-login-mongo').style.display = 'none';
-        document.getElementById('tela-dashboard').style.display = 'grid';
-        document.getElementById('status-banco').innerHTML =
-            `<span class="badge-mongo">🍃 MongoDB</span> &nbsp; ${host}`;
-        carregarDados();
-    } else {
-        const err = await res.json();
-        alert(err.mensagem || 'Falha ao conectar.');
-    }
-});
+    carregarEnums();
+    carregarDados();
+}
 
 // ─── Endpoints e Títulos ──────────────────────────────────────────────────────
-function getEndpointEntidade() {
-    return { usuario: '/api/usuario', curso: '/api/curso', estudante: '/api/estudante', vinculo: '/api/vinculo' }[entidadeAtiva] || '/api/usuario';
+function getEndpointEntidade(entidade = entidadeAtiva) {
+    const base = `/api/${bancoAtivo}`;
+    return `${base}/${entidade || 'usuario'}`;
 }
 
 function getTituloEntidade() {
@@ -450,8 +248,8 @@ async function montarFormularioEstudante(container) {
     const editando = modoFormulario === 'EDIT';
 
     [cacheCursosFK, cacheUsuariosFK] = await Promise.all([
-        carregarListaFK('/api/curso'),
-        editando ? Promise.resolve([]) : carregarListaFK('/api/usuario')
+        carregarListaFK(getEndpointEntidade('curso')),
+        editando ? Promise.resolve([]) : carregarListaFK(getEndpointEntidade('usuario'))
     ]);
 
     // Matrícula — chave primária do estudante: editável só ao criar
@@ -561,8 +359,8 @@ async function montarFormularioEstudante(container) {
 
 async function montarFormularioVinculo(container) {
     [cacheEstudantesFK, cacheCursosFK] = await Promise.all([
-        carregarListaFK('/api/estudante'),
-        carregarListaFK('/api/curso')
+        carregarListaFK(getEndpointEntidade('estudante')),
+        carregarListaFK(getEndpointEntidade('curso'))
     ]);
 
     // Estudante — dropdown + preview (em vez de matrícula digitada)
@@ -796,6 +594,15 @@ async function carregarDados() {
     renderizarLinhas(cacheDados);
 }
 
+function escaparHtml(valor) {
+    return String(valor ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderizarLinhas(lista) {
     corpoTabela.innerHTML = '';
     lista.forEach(item => {
@@ -806,37 +613,37 @@ function renderizarLinhas(lista) {
         if (entidadeAtiva === 'usuario') {
             const dataFormt = item.data_nascimento ? new Date(item.data_nascimento).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '';
             conteudo = `
-                <td>${item.cpf || ''}</td>
-                <td>${item.nome || ''}</td>
-                <td>${dataFormt}</td>
-                <td>${normalizarLista(item.email).join(', ')}</td>
-                <td>${normalizarLista(item.telefone).join(', ')}</td>
-                <td>${item.login || ''}</td>`;
+                <td>${escaparHtml(item.cpf || '')}</td>
+                <td>${escaparHtml(item.nome || '')}</td>
+                <td>${escaparHtml(dataFormt)}</td>
+                <td>${escaparHtml(normalizarLista(item.email).join(', '))}</td>
+                <td>${escaparHtml(normalizarLista(item.telefone).join(', '))}</td>
+                <td>${escaparHtml(item.login || '')}</td>`;
         } else if (entidadeAtiva === 'curso') {
             conteudo = `
-                <td>${getValorCampo(item, ['idCurso', 'idcurso'], '')}</td>
-                <td>${item.nome || ''}</td>
-                <td>${item.grau || ''}</td>
-                <td>${item.turno || ''}</td>
-                <td>${item.campus || ''}</td>
-                <td>${item.nivel || ''}</td>`;
+                <td>${escaparHtml(getValorCampo(item, ['idCurso', 'idcurso'], ''))}</td>
+                <td>${escaparHtml(item.nome || '')}</td>
+                <td>${escaparHtml(item.grau || '')}</td>
+                <td>${escaparHtml(item.turno || '')}</td>
+                <td>${escaparHtml(item.campus || '')}</td>
+                <td>${escaparHtml(item.nivel || '')}</td>`;
         } else if (entidadeAtiva === 'estudante') {
             conteudo = `
-                <td>${getValorCampo(item, ['mat_estudante', 'matricula'], '')}</td>
-                <td>${item.cpf || ''}</td>
-                <td>${item.nome || ''}</td>
-                <td>${item.nome_curso || item.curso || ''}</td>
-                <td>${item.status || ''}</td>
-                <td>${item.mc ?? ''}</td>
-                <td>${item.ano_ingresso ?? item.anoIngresso ?? ''}</td>`;
+                <td>${escaparHtml(getValorCampo(item, ['mat_estudante', 'matricula'], ''))}</td>
+                <td>${escaparHtml(item.cpf || '')}</td>
+                <td>${escaparHtml(item.nome || '')}</td>
+                <td>${escaparHtml(item.nome_curso || item.curso || '')}</td>
+                <td>${escaparHtml(item.status || '')}</td>
+                <td>${escaparHtml(item.mc ?? '')}</td>
+                <td>${escaparHtml(item.ano_ingresso ?? item.anoIngresso ?? '')}</td>`;
         } else if (entidadeAtiva === 'vinculo') {
             conteudo = `
-                <td>${getValorCampo(item, ['idVinculo', 'idvinculo'], '')}</td>
-                <td>${item.nome_estudante || item.mat_estudante || ''}</td>
-                <td>${item.nome_curso || item.curso || ''}</td>
-                <td>${item.data_entrada ? new Date(item.data_entrada).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : ''}</td>
-                <td>${item.status || ''}</td>
-                <td>${item.data_saida ? new Date(item.data_saida).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : ''}</td>`;
+                <td>${escaparHtml(getValorCampo(item, ['idVinculo', 'idvinculo'], ''))}</td>
+                <td>${escaparHtml(item.nome_estudante || item.mat_estudante || '')}</td>
+                <td>${escaparHtml(item.nome_curso || item.curso || '')}</td>
+                <td>${escaparHtml(item.data_entrada ? new Date(item.data_entrada).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '')}</td>
+                <td>${escaparHtml(item.status || '')}</td>
+                <td>${escaparHtml(item.data_saida ? new Date(item.data_saida).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '')}</td>`;
         }
 
         tr.innerHTML = conteudo;
@@ -931,3 +738,6 @@ document.getElementById('execute-delete').addEventListener('click', async () => 
         alert('Erro ao deletar: ' + (err.mensagem || 'Falha na requisição.'));
     }
 });
+
+// ─── Inicialização ────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', inicializarDashboard);

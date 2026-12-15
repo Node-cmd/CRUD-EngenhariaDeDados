@@ -3,107 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema Acadêmico</title>
+    <title>Sistema Acadêmico — Seleção de Banco</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <!-- TELA 1: Seleção do Banco -->
     <div id="tela-selecao" class="card-login">
         <h2>Sistema Acadêmico</h2>
-        <p class="subtitulo">Selecione o banco de dados para conectar</p>
+        <p class="subtitulo">Selecione o banco de dados que deseja gerenciar</p>
         <div class="db-selector">
-            <button class="db-option" id="btn-escolher-postgres" onclick="escolherBanco('postgres')">
+            <button class="db-option" id="btn-escolher-postgres" data-banco="postgres">
                 <span class="db-icon">🐘</span>
                 <span class="db-label">PostgreSQL</span>
                 <span class="db-desc">AWS RDS</span>
             </button>
-            <button class="db-option" id="btn-escolher-mongo" onclick="escolherBanco('mongo')">
+            <button class="db-option" id="btn-escolher-mongo" data-banco="mongo">
                 <span class="db-icon">🍃</span>
                 <span class="db-label">MongoDB</span>
                 <span class="db-desc">Instância própria</span>
             </button>
         </div>
+        <p id="status-selecao" class="subtitulo" style="display: none; margin-top: 16px; margin-bottom: 0;"></p>
+        <p class="subtitulo" style="margin-top: 18px; margin-bottom: 0; font-size: 12px; opacity: 0.8;">
+            Ambiente demonstrativo: os dados são resetados diariamente às 00:05.
+        </p>
     </div>
 
-    <!-- TELA 2a: Login PostgreSQL -->
-    <div id="tela-login-postgres" class="card-login" style="display:none;">
-        <button class="btn-voltar" onclick="voltarSelecao()">← Voltar</button>
-        <h2>Acesso ao PostgreSQL</h2>
-        <p class="subtitulo">AWS RDS — BancoUFS</p>
-        <input type="text" id="pg-user" placeholder="Usuário AWS">
-        <input type="password" id="pg-pass" placeholder="Senha AWS">
-        <div class="config-toggle">
-            <label>
-                <input type="checkbox" id="chk-editar-config-pg" onchange="toggleConfigPG()">
-                ⚙️ Editar endereço do servidor PostgreSQL
-            </label>
-        </div>
-        <input type="text" id="pg-host" placeholder="Host PostgreSQL (AWS RDS)" style="display:none;">
-        <button id="btn-conectar-postgres">Conectar ao PostgreSQL</button>
-    </div>
-
-    <!-- TELA 2b: Login MongoDB -->
-    <div id="tela-login-mongo" class="card-login" style="display:none;">
-        <button class="btn-voltar" onclick="voltarSelecao()">← Voltar</button>
-        <h2>Acesso ao MongoDB</h2>
-        <p class="subtitulo">Informe os dados da sua instância</p>
-        <input type="text" id="mg-user" placeholder="Usuário">
-        <input type="password" id="mg-pass" placeholder="Senha">
-        <div class="config-toggle">
-            <label>
-                <input type="checkbox" id="chk-editar-config-mg" onchange="toggleConfigMG()">
-                ⚙️ Editar e salvar endereço do MongoDB
-            </label>
-        </div>
-        <input type="text" id="mg-host" placeholder="Endereço IPv4 (ex: 192.168.1.100:27017)" style="display: none;">
-        <button id="btn-conectar-mongo">Conectar ao MongoDB</button>
-    </div>
-
-    <!-- TELA 3: Dashboard -->
-    <div id="tela-dashboard" style="display: none;" class="dashboard-grid">
-        <header class="main-header">
-            <span id="status-banco">Conectado</span>
-            <input type="text" id="txt-busca" placeholder="Filtrar registros em tempo real...">
-            <button class="btn btn-trocar-banco" id="btn-trocar-banco" title="Retornar à seleção de banco de dados">🔄 Trocar BD</button>
-        </header>
-
-        <aside class="sidebar">
-            <h3>ENTIDADES</h3>
-            <button class="active" data-entidade="usuario" onclick="selecionarEntidade('usuario')">Usuários</button>
-            <button data-entidade="curso" onclick="selecionarEntidade('curso')">Cursos</button>
-            <button data-entidade="estudante" onclick="selecionarEntidade('estudante')">Estudantes</button>
-            <button data-entidade="vinculo" onclick="selecionarEntidade('vinculo')">Vínculos</button>
-        </aside>
-
-        <main class="table-container">
-            <table id="tabela-dados">
-                <thead><tr id="cabecalho-tabela"></tr></thead>
-                <tbody id="corpo-tabela"></tbody>
-            </table>
-        </main>
-
-        <footer class="action-footer">
-            <button class="btn btn-add" id="open-add-modal">Adicionar Novo</button>
-            <button class="btn btn-edit" id="open-edit-modal">Editar Selecionado</button>
-            <button class="btn btn-del" id="execute-delete">Remover Selecionado</button>
-        </footer>
-    </div>
-
-    <!-- Modal -->
-    <div id="modal-formulario" class="modal-overlay" style="display: none;">
-        <div class="modal-content">
-            <h3 id="modal-titulo">Formulário</h3>
-            <form id="form-usuario">
-                <div id="campos-formulario"></div>
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" id="close-modal">Cancelar</button>
-                    <button type="submit" class="btn btn-add">Salvar Dados</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <script src="app.js"></script>
+    <script src="selecao.js"></script>
 </body>
 </html>
