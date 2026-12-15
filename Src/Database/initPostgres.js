@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SQL_DUMP_PATH = path.join(__dirname, 'universidade-dump-engdados.sql');
+const SQL_DUMP_PATH = path.join(__dirname, 'universidade-crud-dump.sql');
 
 function carregarSqlDump() {
     const sql = fs.readFileSync(SQL_DUMP_PATH, 'utf8');

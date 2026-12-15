@@ -8,14 +8,14 @@ class Estudante {
         this.anoIngresso = dados.anoIngresso || dados.ano_ingresso;
     }
 
-    validar() {
+    validar({ exigirMatricula = true } = {}) {
 
         if (!this.cpf)
             throw new Error(
                 "CPF obrigatório"
             );
 
-        if (!this.matricula)
+        if (exigirMatricula && !this.matricula)
             throw new Error(
                 "Matrícula obrigatória"
             );

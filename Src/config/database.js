@@ -12,13 +12,22 @@ function criarPoolPostgres(
     password = process.env.PG_PASSWORD,
     host = process.env.PG_HOST
 ) {
-    const database = process.env.PG_DATABASE;
-    const port = Number(process.env.PG_PORT || 5432);
     const useSsl = process.env.PG_SSL !== 'false';
     const rejectUnauthorized = process.env.PG_SSL_REJECT_UNAUTHORIZED === 'true';
+    const connectionString = process.env.DATABASE_URL && process.env.DATABASE_URL.trim();
+
+    if (connectionString) {
+        return new Pool({
+            connectionString,
+            ssl: useSsl ? { rejectUnauthorized } : false
+        });
+    }
+
+    const database = process.env.PG_DATABASE;
+    const port = Number(process.env.PG_PORT || 5432);
 
     if (!user || !password) {
-        throw new Error('Usuário e senha são obrigatórios para conexão PostgreSQL (PG_USER / PG_PASSWORD).');
+        throw new Error('Configure DATABASE_URL (Neon/URI) ou PG_USER / PG_PASSWORD para conectar ao PostgreSQL.');
     }
 
     if (!host) {
@@ -80,6 +89,36 @@ function postgresAtivo() {
     return !!postgresPool;
 }
 
+function montarUriMongo(user, password, host) {
+    const uriEnv = process.env.MONGO_URI && process.env.MONGO_URI.trim();
+    if (uriEnv) {
+        return {
+            uri: uriEnv,
+            usarDbName: Boolean(process.env.MONGO_DATABASE)
+        };
+    }
+
+    const database = process.env.MONGO_DATABASE;
+    const authSource = process.env.MONGO_AUTH_SOURCE || 'admin';
+
+    if (!user || !password || !host) {
+        throw new Error('Configure MONGO_URI (Atlas) ou MONGO_USER / MONGO_PASSWORD / MONGO_HOST para conectar ao MongoDB.');
+    }
+
+    if (!database) {
+        throw new Error('Nome do banco MongoDB é obrigatório para conexão (MONGO_DATABASE).');
+    }
+
+    const encodedUser = encodeURIComponent(user);
+    const encodedPassword = encodeURIComponent(password);
+    const trimmedHost = host.trim();
+
+    return {
+        uri: `mongodb://${encodedUser}:${encodedPassword}@${trimmedHost}/${database}?authSource=${encodeURIComponent(authSource)}`,
+        usarDbName: false
+    };
+}
+
 async function conectarMongo(
     user = process.env.MONGO_USER,
     password = process.env.MONGO_PASSWORD,
@@ -93,24 +132,14 @@ async function conectarMongo(
         return mongoPromise;
     }
 
-    const database = process.env.MONGO_DATABASE;
-    const authSource = process.env.MONGO_AUTH_SOURCE || 'admin';
-
-    if (!user || !password || !host) {
-        throw new Error('Usuário, senha e host são obrigatórios para conexão MongoDB (MONGO_USER / MONGO_PASSWORD / MONGO_HOST).');
-    }
-
-    if (!database) {
-        throw new Error('Nome do banco MongoDB é obrigatório para conexão (MONGO_DATABASE).');
-    }
-
-    const encodedUser = encodeURIComponent(user);
-    const encodedPassword = encodeURIComponent(password);
-    const trimmedHost = host.trim();
-    const uri = `mongodb://${encodedUser}:${encodedPassword}@${trimmedHost}/${database}?authSource=${encodeURIComponent(authSource)}`;
+    const { uri, usarDbName } = montarUriMongo(user, password, host);
+    const connectOptions = {
+        serverSelectionTimeoutMS: 5000,
+        ...(usarDbName ? { dbName: process.env.MONGO_DATABASE } : {})
+    };
 
     mongoPromise = (async () => {
-        await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+        await mongoose.connect(uri, connectOptions);
         await garantirSeedMongo();
         return mongoose.connection;
     })();

@@ -191,8 +191,8 @@ router.get('/estudante', async (req, res) => {
 
 router.post('/estudante', async (req, res) => {
     try {
-        await estudanteRepo.inserir(req.body);
-        res.json({ status: 'sucesso', mensagem: 'Estudante inserido!' });
+        const criado = await estudanteRepo.inserir(req.body);
+        res.json({ status: 'sucesso', mensagem: 'Estudante inserido!', matricula: criado.matricula });
     } catch (err) { erro(res, err); }
 });
 

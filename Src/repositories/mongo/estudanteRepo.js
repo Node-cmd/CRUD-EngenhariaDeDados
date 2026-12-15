@@ -7,6 +7,18 @@ const vinculoRepo = require('./vinculoRepo');
 
 const SELECT_USUARIO = 'nome cpf dataNascimento email telefone login';
 
+async function gerarProximaMatricula() {
+    const estudantes = await Estudante.find({ matricula: /^E\d+$/ }, { matricula: 1, _id: 0 }).lean();
+    let maiorNumero = 100;
+    for (const e of estudantes) {
+        const num = Number(String(e.matricula).slice(1));
+        if (Number.isInteger(num) && num > maiorNumero) {
+            maiorNumero = num;
+        }
+    }
+    return `E${maiorNumero + 1}`;
+}
+
 /**
  * Cria o estudante e, junto, o vínculo inicial com o curso informado —
  * espelha o comportamento do repositories/rds/estudanteRepo.js, que também
@@ -20,6 +32,8 @@ async function inserir(dados) {
     const curso = await Curso.findById(cursoId);
     if (!curso) throw new Error(`Curso com id "${cursoId}" não encontrado.`);
 
+    const matricula = dados.matricula ? String(dados.matricula).trim() : await gerarProximaMatricula();
+
     // Reaproveita um usuário já existente com esse CPF (opção "usar usuário
     // existente" do formulário), ou cria um novo caso ainda não exista.
     let usuario = await Usuario.findOne({ cpf: dados.cpf });
@@ -30,13 +44,13 @@ async function inserir(dados) {
             dataNascimento: dados.dataNascimento || null,
             email:          dados.email    || [],
             telefone:       dados.telefone || [],
-            login:          dados.login    || String(dados.matricula || '').toLowerCase(),
+            login:          dados.login    || matricula.toLowerCase(),
             senha:          dados.senha    || '123456'
         });
     }
 
     const estudante = new Estudante({
-        matricula:   dados.matricula,
+        matricula,
         usuario:     usuario._id,
         mc:          dados.mc ?? null,
         anoIngresso: dados.anoIngresso || dados.ano_ingresso

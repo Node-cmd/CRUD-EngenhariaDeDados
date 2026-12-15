@@ -252,13 +252,14 @@ async function montarFormularioEstudante(container) {
         editando ? Promise.resolve([]) : carregarListaFK(getEndpointEntidade('usuario'))
     ]);
 
-    // Matrícula — chave primária do estudante: editável só ao criar
+    // Matrícula — gerada automaticamente ao criar; somente leitura ao editar
     const lblMat = document.createElement('label');
     lblMat.textContent = 'Matrícula';
     const inputMat = document.createElement('input');
-    inputMat.id = 'form-matricula'; inputMat.type = 'text'; inputMat.className = 'form-field';
-    inputMat.placeholder = 'Matrícula'; inputMat.required = true;
-    if (editando) { inputMat.readOnly = true; inputMat.classList.add('campo-readonly'); }
+    inputMat.id = 'form-matricula'; inputMat.type = 'text'; inputMat.className = 'form-field campo-readonly';
+    inputMat.readOnly = true;
+    inputMat.required = false;
+    inputMat.placeholder = editando ? 'Matrícula' : 'Gerada automaticamente (ex.: E114)';
     container.append(lblMat, inputMat);
 
     if (!editando) {
@@ -529,8 +530,12 @@ function getPayloadFormulario() {
             nivel:  getValorCampoInput('form-nivel').trim() || null
         },
         estudante: {
-            matricula:     getValorCampoInput('form-matricula').trim(),
-            mat_estudante: getValorCampoInput('form-matricula').trim(),
+            ...(getValorCampoInput('form-matricula').trim()
+                ? {
+                    matricula:     getValorCampoInput('form-matricula').trim(),
+                    mat_estudante: getValorCampoInput('form-matricula').trim()
+                }
+                : {}),
             cpf:           getValorCampoInput('form-cpf').trim(),
             mc:            getValorCampoInput('form-mc') || null,
             ano_ingresso:  getValorCampoInput('form-ano') || null,

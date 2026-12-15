@@ -162,17 +162,19 @@ Copie `.env.example` para `.env` e preencha os valores:
 | `ENABLE_RESET_SCHEDULER` | Não | `true` | Ativa/desativa o reset automático diário às `00:05` |
 | `RATE_LIMIT_MAX` | Não | `120` | Limite de requisições por minuto por IP em `/api/*` |
 | `RESET_TOKEN` | Não | — | Token para habilitar `POST /api/admin/reset` |
-| `PG_HOST` | Sim (PG) | — | Host do PostgreSQL |
+| `DATABASE_URL` | Sim (Neon/URI) | — | String de conexão completa do PostgreSQL. Tem prioridade sobre `PG_HOST`/`USER`/`PASSWORD`/`DATABASE` |
+| `PG_HOST` | Sim (PG avulso) | — | Host do PostgreSQL |
 | `PG_PORT` | Não | `5432` | Porta do PostgreSQL |
-| `PG_DATABASE` | Sim (PG) | `BancoUFS` | Nome do banco PostgreSQL |
-| `PG_USER` | Sim (PG) | — | Usuário do PostgreSQL |
-| `PG_PASSWORD` | Sim (PG) | — | Senha do PostgreSQL |
+| `PG_DATABASE` | Sim (PG avulso) | `BancoUFS` | Nome do banco PostgreSQL |
+| `PG_USER` | Sim (PG avulso) | — | Usuário do PostgreSQL |
+| `PG_PASSWORD` | Sim (PG avulso) | — | Senha do PostgreSQL |
 | `PG_SSL` | Não | `true` | Habilita SSL (`false` para desabilitar) |
 | `PG_SSL_REJECT_UNAUTHORIZED` | Não | `false` | Validação estrita de certificado SSL |
-| `MONGO_HOST` | Sim (Mongo) | — | Host e porta do MongoDB (ex.: `host:27017`) |
-| `MONGO_DATABASE` | Sim (Mongo) | `universidade` | Nome do banco MongoDB |
-| `MONGO_USER` | Sim (Mongo) | — | Usuário do MongoDB |
-| `MONGO_PASSWORD` | Sim (Mongo) | — | Senha do MongoDB |
+| `MONGO_URI` | Sim (Atlas) | — | String de conexão completa (`mongodb+srv://...`). Tem prioridade sobre `MONGO_HOST`/`USER`/`PASSWORD` |
+| `MONGO_HOST` | Sim (próprio) | — | Host e porta do MongoDB (ex.: `host:27017`) |
+| `MONGO_DATABASE` | Sim (Mongo) | `universidade` | Nome do banco MongoDB (também usado como `dbName` no Atlas) |
+| `MONGO_USER` | Sim (próprio) | — | Usuário do MongoDB |
+| `MONGO_PASSWORD` | Sim (próprio) | — | Senha do MongoDB |
 | `MONGO_AUTH_SOURCE` | Não | `admin` | Banco de autenticação (`authSource`) |
 
 > O arquivo `.env` é carregado automaticamente via `process.loadEnvFile` (nativo do Node.js) e está ignorado no `.gitignore`. Em produção, as variáveis podem ser injetadas diretamente pelo provedor de hospedagem.

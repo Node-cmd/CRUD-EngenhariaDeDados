@@ -18,23 +18,28 @@ async function listarTodos() {
 
 async function inserir(dados) {
     const estudante = new Estudante(dados);
-    estudante.validar();
+    estudante.validar({ exigirMatricula: false });
 
     const pool = db.getPostgresPool();
-
-    const dadosUsuario = {
-        cpf: dados.cpf,
-        nome: dados.nome || dados.usuarioNome || `Usuário ${estudante.matricula}`,
-        data_nascimento: dados.data_nascimento || dados.dataNascimento || null,
-        email: dados.email || [],
-        telefone: dados.telefone || [],
-        login: dados.login || (estudante.matricula ? estudante.matricula.toLowerCase() : null),
-        senha: dados.senha || '123456'
-    };
 
     if (!dados.curso && !dados.idCurso && !dados.idcurso) {
         throw new Error('Curso obrigatório para criar o vínculo do estudante.');
     }
+
+    // Gera matrícula automaticamente quando não informada (formato E114, E115, ...)
+    const matricula = estudante.matricula
+        ? estudante.matricula
+        : (await pool.query("SELECT 'E' || nextval('universidade.seq_matricula_estudante') AS matricula")).rows[0].matricula;
+
+    const dadosUsuario = {
+        cpf: dados.cpf,
+        nome: dados.nome || dados.usuarioNome || `Usuário ${matricula}`,
+        data_nascimento: dados.data_nascimento || dados.dataNascimento || null,
+        email: dados.email || [],
+        telefone: dados.telefone || [],
+        login: dados.login || matricula.toLowerCase(),
+        senha: dados.senha || '123456'
+    };
 
     try {
         await usuarioRepo.inserir(dadosUsuario);
@@ -49,19 +54,21 @@ async function inserir(dados) {
                          (mat_estudante, cpf, mc, ano_ingresso) 
                          VALUES ($1, $2::numeric, $3, $4)`;
     await pool.query(sqlEstudante, [
-        estudante.matricula,
+        matricula,
         estudante.cpf,
         estudante.mc ?? null,
         estudante.anoIngresso ?? null
     ]);
 
     await vinculoRepo.inserir({
-        mat_estudante: estudante.matricula,
+        mat_estudante: matricula,
         curso: dados.curso || dados.idCurso || dados.idcurso || null,
         data_entrada: dados.data_entrada || dados.dataEntrada || null,
         status: dados.status || 'Ativo',
         data_saida: dados.data_saida || dados.dataSaida || null
     });
+
+    return { matricula };
 }
 
 /**
