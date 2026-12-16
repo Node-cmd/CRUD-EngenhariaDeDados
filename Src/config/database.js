@@ -1,3 +1,4 @@
+const dns = require('dns');
 const { Pool } = require('pg');
 const mongoose = require('mongoose');
 const { garantirEsquemaPostgres, resetarBancoPostgres } = require('../Database/initPostgres');
@@ -139,7 +140,17 @@ async function conectarMongo(
     };
 
     mongoPromise = (async () => {
-        await mongoose.connect(uri, connectOptions);
+        try {
+            await mongoose.connect(uri, connectOptions);
+        } catch (err) {
+            // No Windows/c-ares, o DNS padrão pode vir como 127.0.0.1 e recusar querySrv (mongodb+srv://)
+            if (uri.startsWith('mongodb+srv://') && /querySrv/i.test(err.message)) {
+                dns.setServers(['8.8.8.8', '1.1.1.1']);
+                await mongoose.connect(uri, connectOptions);
+            } else {
+                throw err;
+            }
+        }
         await garantirSeedMongo();
         return mongoose.connection;
     })();
@@ -167,6 +178,22 @@ async function verificarPostgres() {
     await postgresPool.query('SELECT 1');
 }
 
+async function fecharConexoes() {
+    const tarefas = [];
+
+    if (postgresPool) {
+        const pool = postgresPool;
+        postgresPool = null;
+        tarefas.push(pool.end());
+    }
+
+    if (mongoose.connection.readyState !== 0) {
+        tarefas.push(mongoose.disconnect());
+    }
+
+    await Promise.allSettled(tarefas);
+}
+
 module.exports = {
     conectarPostgres,
     getPostgresPool,
@@ -175,5 +202,6 @@ module.exports = {
     conectarMongo,
     mongoAtivo,
     resetarMongo,
-    verificarPostgres
+    verificarPostgres,
+    fecharConexoes
 };

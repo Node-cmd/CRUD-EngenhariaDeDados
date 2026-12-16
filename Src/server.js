@@ -8,8 +8,9 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
     process.loadEnvFile(envPath);
 }
 
+const db = require('./config/database');
 const enumsConfig = require('./config/enums');
-const { iniciarSchedulerReset, executarResetDiario } = require('./config/scheduler');
+const { iniciarSchedulerReset, pararSchedulerReset, executarResetDiario } = require('./config/scheduler');
 const postgresController = require('./controllers/postgresController');
 const mongoController = require('./controllers/mongoController');
 
@@ -128,10 +129,36 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
         console.log(`Servidor rodando em http://localhost:${PORT}`);
         iniciarSchedulerReset();
     });
+
+    let encerrando = false;
+    const encerrarGraciosamente = async (sinal) => {
+        if (encerrando) return;
+        encerrando = true;
+        console.log(`[server] Sinal ${sinal} recebido. Encerrando conexões...`);
+
+        pararSchedulerReset();
+        clearInterval(rateLimitCleanup);
+
+        const timeout = setTimeout(() => {
+            console.error('[server] Timeout ao encerrar conexões. Forçando saída.');
+            process.exit(1);
+        }, 10000);
+        if (typeof timeout.unref === 'function') timeout.unref();
+
+        server.close(async () => {
+            await db.fecharConexoes();
+            clearTimeout(timeout);
+            console.log('[server] Conexões encerradas com sucesso.');
+            process.exit(0);
+        });
+    };
+
+    process.on('SIGINT', () => encerrarGraciosamente('SIGINT'));
+    process.on('SIGTERM', () => encerrarGraciosamente('SIGTERM'));
 }
 
 module.exports = app;
